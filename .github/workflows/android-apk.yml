@@ -1,0 +1,76 @@
+name: Build CYBER-AI Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'CYBER_AI_0.3_Termux_First.zip'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract project archive
+        run: |
+          mkdir -p extracted
+          unzip -q CYBER_AI_0.3_Termux_First.zip -d extracted
+          echo "Archive contents:"
+          find extracted -maxdepth 4 -type f | sort | head -200
+
+      - name: Locate Android Gradle project
+        id: project
+        shell: bash
+        run: |
+          WRAPPER="$(find extracted -type f -name gradlew -print -quit)"
+          if [ -n "$WRAPPER" ]; then
+            PROJECT_DIR="$(dirname "$WRAPPER")"
+            echo "wrapper=true" >> "$GITHUB_OUTPUT"
+          else
+            BUILD_FILE="$(find extracted -type f \( -name build.gradle -o -name build.gradle.kts \) -print -quit)"
+            if [ -z "$BUILD_FILE" ]; then
+              echo "::error::No Gradle build files or gradlew wrapper were found in the ZIP. This archive may be a Termux-only project, not an Android Studio project."
+              exit 1
+            fi
+            PROJECT_DIR="$(dirname "$BUILD_FILE")"
+            echo "wrapper=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Project directory: $PROJECT_DIR"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle (if wrapper is absent)
+        if: steps.project.outputs.wrapper == 'false'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build debug APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        shell: bash
+        run: |
+          if [ "${{ steps.project.outputs.wrapper }}" = "true" ]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon assembleDebug
+          else
+            gradle --no-daemon assembleDebug
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CYBER-AI-debug-apk
+          path: |
+            extracted/**/build/outputs/apk/**/*.apk
+          if-no-files-found: error
