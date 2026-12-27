@@ -1,0 +1,29 @@
+name: Build CYBER-AI JHON APK
+on:
+  push:
+    paths:
+      - 'cyber-app/**'
+      - '.github/workflows/cyber-app.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK
+        working-directory: cyber-app
+        run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CYBER-AI-JHON-debug-apk
+          path: cyber-app/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
